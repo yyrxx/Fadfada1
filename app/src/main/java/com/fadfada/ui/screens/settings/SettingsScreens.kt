@@ -1,0 +1,547 @@
+package com.fadfada.ui.screens.settings
+
+import android.widget.Toast
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import com.fadfada.ui.components.AppIcons
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.fadfada.core.AppConfig
+import com.fadfada.core.l10n.AppStrings
+import com.fadfada.core.l10n.LocalLangCode
+import com.fadfada.core.l10n.tr
+import com.fadfada.core.theme.AppColors
+import com.fadfada.core.theme.LocalFadfadaPalette
+import com.fadfada.core.theme.ThemePref
+import com.fadfada.core.utils.AppValidators
+import com.fadfada.data.AuthRepo
+import com.fadfada.data.Profile
+import com.fadfada.data.ProfileRepo
+import com.fadfada.data.SocialRepo
+import com.fadfada.data.describeError
+import com.fadfada.ui.components.AppAvatar
+import com.fadfada.ui.components.AppBackdrop
+import com.fadfada.ui.components.AppScreenHeader
+import com.fadfada.ui.components.AppTextField
+import com.fadfada.ui.components.CategoryChips
+import com.fadfada.ui.components.ConfirmDialog
+import com.fadfada.ui.components.EmptyState
+import com.fadfada.ui.components.ErrorStateView
+import com.fadfada.ui.components.GlassCard
+import com.fadfada.ui.components.LoadingState
+import com.fadfada.ui.components.PrimaryButton
+import com.fadfada.ui.components.SectionTitle
+import kotlinx.coroutines.launch
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
+
+@Composable
+fun SettingsScreen(
+    profile: Profile?,
+    themePref: ThemePref,
+    localeCode: String,
+    isAdmin: Boolean,
+    onSetTheme: (ThemePref) -> Unit,
+    onSetLocale: (String) -> Unit,
+    onProfileUpdated: () -> Unit,
+    onOpenChangePassword: () -> Unit,
+    onOpenBlockedAccounts: () -> Unit,
+    onOpenAdminPanel: () -> Unit,
+    onLogout: () -> Unit,
+    onBack: () -> Unit,
+) {
+    BackHandler(onBack = onBack)
+    val context = LocalContext.current
+    val lang = LocalLangCode.current
+    val scope = rememberCoroutineScope()
+    val pal = LocalFadfadaPalette.current
+    val t: (String) -> String = { AppStrings.get(lang, it) }
+
+    var showFollowers by remember(profile?.id, profile?.showFollowers) { mutableStateOf(profile?.showFollowers ?: true) }
+    var showFollowing by remember(profile?.id, profile?.showFollowing) { mutableStateOf(profile?.showFollowing ?: true) }
+    var showGroups by remember(profile?.id, profile?.showGroups) { mutableStateOf(profile?.showGroups ?: true) }
+    var anonDefault by remember(profile?.id, profile?.anonymousByDefault) { mutableStateOf(profile?.anonymousByDefault ?: false) }
+    var showLogoutDialog by remember { mutableStateOf(false) }
+
+    fun updatePrivacy(key: String, value: Boolean, rollback: () -> Unit) {
+        scope.launch {
+            try {
+                ProfileRepo.update(buildJsonObject { put(key, value) })
+                onProfileUpdated()
+            } catch (e: Throwable) {
+                rollback()
+                Toast.makeText(context, describeError(e, t), Toast.LENGTH_SHORT).show()
+            }
+        }
+    }
+
+    if (showLogoutDialog) {
+        ConfirmDialog(
+            title = tr("logout"),
+            confirmLabel = tr("logout"),
+            destructive = true,
+            onDismiss = { showLogoutDialog = false },
+            onConfirm = {
+                showLogoutDialog = false
+                onLogout()
+            },
+        )
+    }
+
+    val themeIndex = when (themePref) {
+        ThemePref.DARK -> 0
+        ThemePref.LIGHT -> 1
+        ThemePref.SYSTEM -> 2
+    }
+    val dividerColor = pal.hairline
+
+    AppBackdrop {
+        Column(modifier = Modifier.fillMaxSize().safeDrawingPadding()) {
+            AppScreenHeader(
+                title = tr("settings"),
+                onBack = onBack,
+            )
+
+            Column(
+                modifier = Modifier
+                    .weight(1f)
+                    .verticalScroll(rememberScrollState())
+                    .padding(horizontal = 14.dp, vertical = 6.dp),
+            ) {
+                SectionTitle(tr("theme"))
+                GlassCard(radius = 20.dp, padding = PaddingValues(vertical = 12.dp, horizontal = 4.dp)) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 12.dp, vertical = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Icon(
+                            imageVector = when (themePref) {
+                                ThemePref.DARK -> AppIcons.Moon
+                                ThemePref.LIGHT -> AppIcons.Sun
+                                ThemePref.SYSTEM -> AppIcons.AutoTheme
+                            },
+                            contentDescription = null,
+                            tint = pal.accentOnTint,
+                            modifier = Modifier.size(20.dp),
+                        )
+                        Spacer(Modifier.width(10.dp))
+                        Text(tr("theme"), color = pal.textPrimary, fontWeight = FontWeight.Bold, fontSize = 14.sp)
+                    }
+                    Spacer(Modifier.height(6.dp))
+                    CategoryChips(
+                        labels = listOf(tr("darkMode"), tr("lightMode"), tr("systemMode")),
+                        selected = themeIndex,
+                        onSelect = {
+                            onSetTheme(
+                                when (it) {
+                                    0 -> ThemePref.DARK
+                                    1 -> ThemePref.LIGHT
+                                    else -> ThemePref.SYSTEM
+                                },
+                            )
+                        },
+                    )
+                }
+
+                Spacer(Modifier.height(8.dp))
+                SectionTitle(tr("language"))
+                GlassCard(radius = 20.dp, padding = PaddingValues(vertical = 12.dp, horizontal = 4.dp)) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 12.dp, vertical = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Icon(AppIcons.Globe, contentDescription = null, tint = AppColors.Blue, modifier = Modifier.size(20.dp))
+                        Spacer(Modifier.width(10.dp))
+                        Text(tr("language"), color = pal.textPrimary, fontWeight = FontWeight.Bold, fontSize = 14.sp)
+                    }
+                    Spacer(Modifier.height(6.dp))
+                    CategoryChips(
+                        labels = listOf(tr("arabic"), tr("english")),
+                        selected = if (localeCode == "ar") 0 else 1,
+                        onSelect = { idx ->
+                            val next = if (idx == 0) "ar" else "en"
+                            onSetLocale(next)
+                            scope.launch {
+                                try {
+                                    ProfileRepo.update(buildJsonObject { put("locale", next) })
+                                } catch (_: Throwable) {
+                                }
+                            }
+                        },
+                    )
+                }
+
+                Spacer(Modifier.height(8.dp))
+                SectionTitle(tr("privacy"))
+                GlassCard(radius = 20.dp, padding = PaddingValues(vertical = 4.dp)) {
+                    PrivacyToggleRow(
+                        icon = AppIcons.Groups,
+                        title = tr("showFollowers"),
+                        checked = showFollowers,
+                        onCheckedChange = { v ->
+                            showFollowers = v
+                            updatePrivacy("show_followers", v) { showFollowers = !v }
+                        },
+                    )
+                    HorizontalDivider(color = dividerColor, modifier = Modifier.padding(horizontal = 14.dp))
+                    PrivacyToggleRow(
+                        icon = AppIcons.UserPlus,
+                        title = tr("showFollowing"),
+                        checked = showFollowing,
+                        onCheckedChange = { v ->
+                            showFollowing = v
+                            updatePrivacy("show_following", v) { showFollowing = !v }
+                        },
+                    )
+                    HorizontalDivider(color = dividerColor, modifier = Modifier.padding(horizontal = 14.dp))
+                    PrivacyToggleRow(
+                        icon = AppIcons.Groups,
+                        title = tr("showGroups"),
+                        checked = showGroups,
+                        onCheckedChange = { v ->
+                            showGroups = v
+                            updatePrivacy("show_groups", v) { showGroups = !v }
+                        },
+                    )
+                    HorizontalDivider(color = dividerColor, modifier = Modifier.padding(horizontal = 14.dp))
+                    PrivacyToggleRow(
+                        icon = AppIcons.Anonymous,
+                        title = tr("defaultAnonymous"),
+                        checked = anonDefault,
+                        onCheckedChange = { v ->
+                            anonDefault = v
+                            updatePrivacy("anonymous_by_default", v) { anonDefault = !v }
+                        },
+                    )
+                }
+
+                Spacer(Modifier.height(8.dp))
+                SectionTitle(tr("account"))
+                GlassCard(radius = 20.dp, padding = PaddingValues(vertical = 4.dp)) {
+                    SettingsLinkRow(
+                        icon = AppIcons.Key,
+                        title = tr("changePassword"),
+                        onClick = onOpenChangePassword,
+                    )
+                    HorizontalDivider(color = dividerColor, modifier = Modifier.padding(horizontal = 14.dp))
+                    SettingsLinkRow(
+                        icon = AppIcons.Block,
+                        title = tr("blockedAccounts"),
+                        onClick = onOpenBlockedAccounts,
+                    )
+                    if (isAdmin) {
+                        HorizontalDivider(color = dividerColor, modifier = Modifier.padding(horizontal = 14.dp))
+                        SettingsLinkRow(
+                            icon = AppIcons.Shield,
+                            title = tr("adminPanel"),
+                            tint = AppColors.Violet,
+                            onClick = onOpenAdminPanel,
+                        )
+                    }
+                    HorizontalDivider(color = dividerColor, modifier = Modifier.padding(horizontal = 14.dp))
+                    SettingsLinkRow(
+                        icon = AppIcons.Logout,
+                        title = tr("logout"),
+                        tint = AppColors.Danger,
+                        showChevron = false,
+                        onClick = { showLogoutDialog = true },
+                        modifier = Modifier.testTag("settings_logout_button"),
+                    )
+                }
+
+                Spacer(Modifier.height(18.dp))
+                Text(
+                    text = "${tr("appName")} · v${AppConfig.APP_VERSION}",
+                    fontSize = 11.5.sp,
+                    color = pal.textTertiary,
+                    modifier = Modifier.align(Alignment.CenterHorizontally),
+                )
+                Spacer(Modifier.height(24.dp))
+            }
+        }
+    }
+}
+
+@Composable
+private fun PrivacyToggleRow(
+    icon: ImageVector,
+    title: String,
+    checked: Boolean,
+    onCheckedChange: (Boolean) -> Unit,
+) {
+    val pal = LocalFadfadaPalette.current
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable { onCheckedChange(!checked) }
+            .padding(horizontal = 14.dp, vertical = 9.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(
+            modifier = Modifier
+                .size(34.dp)
+                .clip(RoundedCornerShape(10.dp))
+                .background(if (checked) pal.accentSoft else pal.glassFillMuted),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(
+                icon,
+                contentDescription = null,
+                tint = if (checked) pal.accentOnTint else pal.textSecondary,
+                modifier = Modifier.size(18.dp),
+            )
+        }
+        Spacer(Modifier.width(12.dp))
+        Text(title, color = pal.textPrimary, fontSize = 13.8.sp, fontWeight = FontWeight.Medium, modifier = Modifier.weight(1f))
+        Switch(
+            checked = checked,
+            onCheckedChange = onCheckedChange,
+            colors = SwitchDefaults.colors(checkedTrackColor = AppColors.Violet),
+        )
+    }
+}
+
+@Composable
+private fun SettingsLinkRow(
+    icon: ImageVector,
+    title: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    tint: Color? = null,
+    showChevron: Boolean = true,
+) {
+    val pal = LocalFadfadaPalette.current
+    val contentColor = tint ?: pal.textPrimary
+    val badgeBg = tint?.copy(alpha = 0.14f) ?: pal.glassFillMuted
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(14.dp))
+            .clickable(onClick = onClick)
+            .padding(horizontal = 14.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(
+            modifier = Modifier
+                .size(34.dp)
+                .clip(RoundedCornerShape(10.dp))
+                .background(badgeBg),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(icon, contentDescription = null, tint = contentColor, modifier = Modifier.size(18.dp))
+        }
+        Spacer(Modifier.width(12.dp))
+        Text(title, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = contentColor, modifier = Modifier.weight(1f))
+        if (showChevron) {
+            Icon(
+                AppIcons.ChevronRight,
+                contentDescription = null,
+                tint = pal.textTertiary,
+                modifier = Modifier.size(18.dp),
+            )
+        }
+    }
+}
+
+@Composable
+fun ChangePasswordScreen(onBack: () -> Unit) {
+    BackHandler(onBack = onBack)
+    val context = LocalContext.current
+    val lang = LocalLangCode.current
+    val scope = rememberCoroutineScope()
+    val t: (String) -> String = { AppStrings.get(lang, it) }
+
+    var pass by remember { mutableStateOf("") }
+    var confirm by remember { mutableStateOf("") }
+    var passErr by remember { mutableStateOf<String?>(null) }
+    var confirmErr by remember { mutableStateOf<String?>(null) }
+    var busy by remember { mutableStateOf(false) }
+
+    fun submit() {
+        val pErr = AppValidators.password(pass, t)
+        val cErr = if (confirm != pass) t("passwordMismatch") else null
+        passErr = pErr
+        confirmErr = cErr
+        if (pErr != null || cErr != null) return
+        busy = true
+        scope.launch {
+            try {
+                AuthRepo.changePassword(pass)
+                Toast.makeText(context, t("done"), Toast.LENGTH_SHORT).show()
+                onBack()
+            } catch (e: Throwable) {
+                Toast.makeText(context, describeError(e, t), Toast.LENGTH_SHORT).show()
+            } finally {
+                busy = false
+            }
+        }
+    }
+
+    AppBackdrop {
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .safeDrawingPadding()
+                .imePadding(),
+        ) {
+            AppScreenHeader(
+                title = tr("changePassword"),
+                onBack = onBack,
+            )
+
+            Column(
+                modifier = Modifier
+                    .weight(1f)
+                    .verticalScroll(rememberScrollState())
+                    .padding(18.dp),
+            ) {
+                AppTextField(
+                    value = pass,
+                    onValueChange = { pass = it; if (passErr != null) passErr = null },
+                    label = tr("newPassword"),
+                    error = passErr,
+                    visualTransformation = PasswordVisualTransformation(),
+                )
+                Spacer(Modifier.height(14.dp))
+                AppTextField(
+                    value = confirm,
+                    onValueChange = { confirm = it; if (confirmErr != null) confirmErr = null },
+                    label = tr("confirmPassword"),
+                    error = confirmErr,
+                    visualTransformation = PasswordVisualTransformation(),
+                )
+                Spacer(Modifier.height(22.dp))
+                PrimaryButton(
+                    label = tr("saveChanges"),
+                    loading = busy,
+                    onClick = ::submit,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+fun BlockedAccountsScreen(onBack: () -> Unit) {
+    BackHandler(onBack = onBack)
+    val context = LocalContext.current
+    val lang = LocalLangCode.current
+    val scope = rememberCoroutineScope()
+    val t: (String) -> String = { AppStrings.get(lang, it) }
+
+    var blocked by remember { mutableStateOf<List<Profile>>(emptyList()) }
+    var loading by remember { mutableStateOf(true) }
+    var error by remember { mutableStateOf<Throwable?>(null) }
+
+    suspend fun load() {
+        loading = true
+        error = null
+        try {
+            val ids = SocialRepo.blockedIds()
+            val map = ProfileRepo.byIds(ids)
+            blocked = ids.mapNotNull { map[it] }
+        } catch (e: Throwable) {
+            error = e
+        } finally {
+            loading = false
+        }
+    }
+
+    LaunchedEffect(Unit) { load() }
+
+    AppBackdrop {
+        Column(modifier = Modifier.fillMaxSize().safeDrawingPadding()) {
+            val pal = LocalFadfadaPalette.current
+            AppScreenHeader(
+                title = tr("blockedAccounts"),
+                onBack = onBack,
+            )
+
+            when {
+                loading -> LoadingState(modifier = Modifier.weight(1f))
+                error != null -> ErrorStateView(error = error!!, onRetry = { scope.launch { load() } }, modifier = Modifier.weight(1f))
+                blocked.isEmpty() -> EmptyState(title = tr("empty"), icon = AppIcons.Block, modifier = Modifier.weight(1f))
+                else -> {
+                    LazyColumn(
+                        modifier = Modifier.weight(1f),
+                        contentPadding = PaddingValues(12.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        items(blocked, key = { it.id }) { u ->
+                            GlassCard(radius = 20.dp, padding = PaddingValues(12.dp)) {
+                                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+                                    AppAvatar(url = u.avatarUrl, name = u.displayName.ifBlank { u.username }, size = 44.dp)
+                                    Spacer(Modifier.width(12.dp))
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(u.displayName.ifBlank { u.username }, color = pal.textPrimary, fontWeight = FontWeight.Bold, fontSize = 14.sp)
+                                        Text("@${u.username}", fontSize = 11.5.sp, color = pal.textSecondary)
+                                    }
+                                    TextButton(onClick = {
+                                        scope.launch {
+                                            try {
+                                                SocialRepo.unblock(u.id)
+                                                blocked = blocked.filterNot { it.id == u.id }
+                                            } catch (e: Throwable) {
+                                                Toast.makeText(context, describeError(e, t), Toast.LENGTH_SHORT).show()
+                                            }
+                                        }
+                                    }) {
+                                        Text(tr("unblock"), color = AppColors.Success, fontWeight = FontWeight.Bold)
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
