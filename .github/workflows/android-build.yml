@@ -1,3 +1,4 @@
+
 name: Build Android APK
 
 on:
@@ -27,11 +28,16 @@ jobs:
 
       - name: Set up Android SDK
         uses: android-actions/setup-android@v3
+        with:
+          packages: 'platform-tools platforms;android-36 build-tools;36.0.0'
 
-      - name: Install Android SDK 36 & build-tools
+      - name: Accept Android SDK licenses
+        run: yes | sdkmanager --licenses || true
+
+      - name: Verify Android SDK
         run: |
-          yes | sdkmanager --licenses > /dev/null || true
-          sdkmanager "platform-tools" "platforms;android-36" "build-tools;36.0.0"
+          sdkmanager --list_installed
+          echo "Android SDK setup completed"
 
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
