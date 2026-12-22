@@ -1,3 +1,4 @@
+
 package com.fadfada.ui
 
 import android.content.Context
@@ -94,6 +95,7 @@ class AppViewModel(context: Context) : ViewModel() {
 
     fun refreshAuth() {
         val uid = SupabaseClient.currentUserId
+
         if (uid == null) {
             _state.update {
                 it.copy(
@@ -107,20 +109,41 @@ class AppViewModel(context: Context) : ViewModel() {
             }
             return
         }
+
+        // Show loading state before starting the profile request.
+        _state.update {
+            it.copy(
+                loggedIn = true,
+                authLoading = true,
+                lastError = null,
+            )
+        }
+
         viewModelScope.launch {
-            _state.update { it.copy(loggedIn = true) }
             try {
                 var profile = ProfileRepo.byId(uid)
+
                 if (profile == null) {
                     val email = SupabaseClient.currentUserEmail ?: "user"
-                    var base = email.substringBefore('@').replace(Regex("[^A-Za-z0-9_]"), "")
-                    if (base.length < 3) base = "user${uid.take(6)}"
-                    profile = try {
-                        ProfileRepo.createFallback(uid, base.take(24), base.take(24))
-                    } catch (_: Throwable) {
-                        null
+                    var base = email.substringBefore('@')
+                        .replace(Regex("[^A-Za-z0-9_]"), "")
+
+                    if (base.length < 3) {
+                        base = "user${uid.take(6)}"
                     }
+
+                    // Do not hide fallback errors.
+                    profile = ProfileRepo.createFallback(
+                        uid,
+                        base.take(24),
+                        base.take(24),
+                    )
                 }
+
+                if (profile == null) {
+                    throw IllegalStateException("تعذر تحميل أو إنشاء الملف الشخصي")
+                }
+
                 _state.update {
                     it.copy(
                         profile = profile,
@@ -129,7 +152,8 @@ class AppViewModel(context: Context) : ViewModel() {
                         loggedIn = true,
                     )
                 }
-                if (profile != null && !profile.isBanned) {
+
+                if (!profile.isBanned) {
                     refreshUnreadCount()
                     refreshUnreadMessages()
                 }
@@ -138,6 +162,7 @@ class AppViewModel(context: Context) : ViewModel() {
                     it.copy(
                         lastError = e,
                         authLoading = false,
+                        loggedIn = true,
                     )
                 }
             }
