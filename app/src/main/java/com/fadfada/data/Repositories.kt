@@ -114,11 +114,21 @@ object AuthRepo {
 
 // ---------------------------------------------------------------------------
 object ProfileRepo {
-    suspend fun byId(id: String): Profile? =
-        SupabaseClient.selectSingleOrNull(
+    suspend fun byId(id: String): Profile? {
+        val visible = SupabaseClient.selectSingleOrNull(
             table = "profiles",
             filters = listOf("id" to "eq.$id"),
-        )?.let { Profile.fromJson(it) }
+        )
+        if (visible != null) return Profile.fromJson(visible)
+
+        // Private profiles expose only the minimum identity needed to send a
+        // follow request; posts and the rest of the profile remain protected.
+        val preview = SupabaseClient.rpc(
+            function = "private_profile_preview",
+            params = buildJsonObject { put("p_user_id", id) },
+        ).asObjectOrNull() ?: return null
+        return Profile.fromJson(preview)
+    }
 
     suspend fun byIds(ids: List<String>): Map<String, Profile> {
         val unique = ids.filter { it.isNotBlank() }.distinct()
@@ -218,13 +228,44 @@ object SocialRepo {
         ).map { it.str("following_id") }.filter { it.isNotEmpty() }
     }
 
-    suspend fun follow(userId: String) {
-        val me = SupabaseClient.currentUserId ?: return
-        SupabaseClient.insert(
-            table = "follows",
-            body = buildJsonObject {
-                put("follower_id", me)
-                put("following_id", userId)
+    /**
+     * Public accounts are followed immediately. Private accounts create a pending
+     * follow request and are not added to follows until the owner accepts it.
+     * Returns "following" or "pending".
+     */
+    suspend fun follow(userId: String): String {
+        val result = SupabaseClient.rpc(
+            function = "request_follow",
+            params = buildJsonObject { put("p_user_id", userId) },
+        )
+        return result.toString().trim('"').ifBlank { "following" }
+    }
+
+    suspend fun followRequestStatus(userId: String): String {
+        val me = SupabaseClient.currentUserId ?: return "none"
+        val row = SupabaseClient.selectSingleOrNull(
+            table = "follow_requests",
+            filters = listOf("follower_id" to "eq.$me", "following_id" to "eq.$userId"),
+        ) ?: return if (isFollowing(userId)) "following" else "none"
+        return row.str("status").ifBlank { "none" }
+    }
+
+    suspend fun pendingFollowRequests(): List<JsonObject> {
+        val me = SupabaseClient.currentUserId ?: return emptyList()
+        return SupabaseClient.select(
+            table = "follow_requests",
+            filters = listOf("following_id" to "eq.$me", "status" to "eq.pending"),
+            order = "created_at.desc",
+            limit = 100,
+        )
+    }
+
+    suspend fun respondFollowRequest(followerId: String, accept: Boolean) {
+        SupabaseClient.rpc(
+            function = "respond_follow_request",
+            params = buildJsonObject {
+                put("p_follower_id", followerId)
+                put("p_accept", accept)
             },
         )
     }
@@ -233,6 +274,10 @@ object SocialRepo {
         val me = SupabaseClient.currentUserId ?: return
         SupabaseClient.delete(
             table = "follows",
+            filters = listOf("follower_id" to "eq.$me", "following_id" to "eq.$userId"),
+        )
+        SupabaseClient.delete(
+            table = "follow_requests",
             filters = listOf("follower_id" to "eq.$me", "following_id" to "eq.$userId"),
         )
     }
