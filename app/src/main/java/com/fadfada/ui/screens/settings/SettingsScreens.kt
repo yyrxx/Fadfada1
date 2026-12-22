@@ -1,3 +1,4 @@
+
 package com.fadfada.ui.screens.settings
 
 import android.widget.Toast
@@ -24,10 +25,13 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import com.fadfada.ui.components.AppIcons
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
@@ -47,6 +51,8 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -62,6 +68,7 @@ import com.fadfada.data.AuthRepo
 import com.fadfada.data.Profile
 import com.fadfada.data.ProfileRepo
 import com.fadfada.data.SocialRepo
+import com.fadfada.data.SupabaseClient
 import com.fadfada.data.describeError
 import com.fadfada.ui.components.AppAvatar
 import com.fadfada.ui.components.AppBackdrop
@@ -100,12 +107,18 @@ fun SettingsScreen(
     val scope = rememberCoroutineScope()
     val pal = LocalFadfadaPalette.current
     val t: (String) -> String = { AppStrings.get(lang, it) }
+    val isArabic = lang == "ar"
 
     var showFollowers by remember(profile?.id, profile?.showFollowers) { mutableStateOf(profile?.showFollowers ?: true) }
     var showFollowing by remember(profile?.id, profile?.showFollowing) { mutableStateOf(profile?.showFollowing ?: true) }
     var showGroups by remember(profile?.id, profile?.showGroups) { mutableStateOf(profile?.showGroups ?: true) }
     var anonDefault by remember(profile?.id, profile?.anonymousByDefault) { mutableStateOf(profile?.anonymousByDefault ?: false) }
     var showLogoutDialog by remember { mutableStateOf(false) }
+
+    var showDeleteDialog by remember { mutableStateOf(false) }
+    var showDeletionOtpDialog by remember { mutableStateOf(false) }
+    var deletionOtp by remember { mutableStateOf("") }
+    var deletionBusy by remember { mutableStateOf(false) }
 
     fun updatePrivacy(key: String, value: Boolean, rollback: () -> Unit) {
         scope.launch {
@@ -119,6 +132,81 @@ fun SettingsScreen(
         }
     }
 
+    fun requestDeletionCode() {
+        val email = SupabaseClient.currentUserEmail?.trim()
+
+        if (email.isNullOrBlank()) {
+            Toast.makeText(
+                context,
+                if (isArabic) "تعذر العثور على إيميل الحساب." else "Could not find your account email.",
+                Toast.LENGTH_LONG,
+            ).show()
+            return
+        }
+
+        deletionBusy = true
+        scope.launch {
+            try {
+                SupabaseClient.requestAccountDeletionOtp(email)
+                showDeleteDialog = false
+                deletionOtp = ""
+                showDeletionOtpDialog = true
+
+                Toast.makeText(
+                    context,
+                    if (isArabic) "تم إرسال رمز التحقق إلى إيميلك." else "Verification code sent to your email.",
+                    Toast.LENGTH_LONG,
+                ).show()
+            } catch (e: Throwable) {
+                Toast.makeText(context, describeError(e, t), Toast.LENGTH_LONG).show()
+            } finally {
+                deletionBusy = false
+            }
+        }
+    }
+
+    fun confirmAccountDeletion() {
+        val email = SupabaseClient.currentUserEmail?.trim()
+
+        if (email.isNullOrBlank()) {
+            Toast.makeText(
+                context,
+                if (isArabic) "تعذر العثور على إيميل الحساب." else "Could not find your account email.",
+                Toast.LENGTH_LONG,
+            ).show()
+            return
+        }
+
+        if (deletionOtp.isBlank()) {
+            Toast.makeText(
+                context,
+                if (isArabic) "أدخل رمز التحقق أولاً." else "Enter the verification code first.",
+                Toast.LENGTH_SHORT,
+            ).show()
+            return
+        }
+
+        deletionBusy = true
+        scope.launch {
+            try {
+                SupabaseClient.deleteAccount(email, deletionOtp.trim())
+
+                showDeletionOtpDialog = false
+                Toast.makeText(
+                    context,
+                    if (isArabic) "تم حذف الحساب بنجاح." else "Account deleted successfully.",
+                    Toast.LENGTH_LONG,
+                ).show()
+
+                onLogout()
+            } catch (e: Throwable) {
+                Toast.makeText(context, describeError(e, t), Toast.LENGTH_LONG).show()
+            } finally {
+                deletionBusy = false
+            }
+        }
+    }
+
     if (showLogoutDialog) {
         ConfirmDialog(
             title = tr("logout"),
@@ -128,6 +216,124 @@ fun SettingsScreen(
             onConfirm = {
                 showLogoutDialog = false
                 onLogout()
+            },
+        )
+    }
+
+    if (showDeleteDialog) {
+        AlertDialog(
+            onDismissRequest = {
+                if (!deletionBusy) showDeleteDialog = false
+            },
+            title = {
+                Text(
+                    if (isArabic) "حذف الحساب نهائياً" else "Delete account permanently",
+                    fontWeight = FontWeight.Bold,
+                )
+            },
+            text = {
+                Text(
+                    if (isArabic) {
+                        "هذا الإجراء نهائي. سيتم إرسال رمز تحقق إلى إيميل حسابك قبل تنفيذ الحذف. هل أنت متأكد؟"
+                    } else {
+                        "This action is permanent. A verification code will be sent to your account email before deletion. Are you sure?"
+                    },
+                )
+            },
+            confirmButton = {
+                TextButton(
+                    enabled = !deletionBusy,
+                    onClick = { requestDeletionCode() },
+                ) {
+                    if (deletionBusy) {
+                        CircularProgressIndicator(
+                            modifier = Modifier.size(18.dp),
+                            strokeWidth = 2.dp,
+                        )
+                    } else {
+                        Text(
+                            if (isArabic) "إرسال رمز التحقق" else "Send verification code",
+                            color = MaterialTheme.colorScheme.error,
+                        )
+                    }
+                }
+            },
+            dismissButton = {
+                TextButton(
+                    enabled = !deletionBusy,
+                    onClick = { showDeleteDialog = false },
+                ) {
+                    Text(if (isArabic) "إلغاء" else "Cancel")
+                }
+            },
+        )
+    }
+
+    if (showDeletionOtpDialog) {
+        AlertDialog(
+            onDismissRequest = {
+                if (!deletionBusy) showDeletionOtpDialog = false
+            },
+            title = {
+                Text(
+                    if (isArabic) "تأكيد حذف الحساب" else "Confirm account deletion",
+                    fontWeight = FontWeight.Bold,
+                )
+            },
+            text = {
+                Column {
+                    Text(
+                        if (isArabic) {
+                            "أدخل رمز التحقق الذي وصلك على إيميل حسابك. بعد التأكيد سيتم حذف الحساب نهائياً."
+                        } else {
+                            "Enter the verification code sent to your account email. Your account will be permanently deleted after confirmation."
+                        },
+                    )
+
+                    Spacer(Modifier.height(12.dp))
+
+                    OutlinedTextField(
+                        value = deletionOtp,
+                        onValueChange = {
+                            deletionOtp = it.filter { char -> char.isDigit() }.take(10)
+                        },
+                        modifier = Modifier.fillMaxWidth(),
+                        singleLine = true,
+                        enabled = !deletionBusy,
+                        label = {
+                            Text(if (isArabic) "رمز التحقق" else "Verification code")
+                        },
+                        keyboardOptions = KeyboardOptions(
+                            keyboardType = KeyboardType.NumberPassword,
+                        ),
+                    )
+                }
+            },
+            confirmButton = {
+                TextButton(
+                    enabled = !deletionBusy && deletionOtp.isNotBlank(),
+                    onClick = { confirmAccountDeletion() },
+                ) {
+                    if (deletionBusy) {
+                        CircularProgressIndicator(
+                            modifier = Modifier.size(18.dp),
+                            strokeWidth = 2.dp,
+                        )
+                    } else {
+                        Text(
+                            if (isArabic) "حذف نهائياً" else "Delete permanently",
+                            color = MaterialTheme.colorScheme.error,
+                        )
+                    }
+                }
+            },
+            dismissButton = {
+                TextButton(
+                    enabled = !deletionBusy,
+                    onClick = { showDeletionOtpDialog = false },
+                ) {
+                    Text(if (isArabic) "إلغاء" else "Cancel")
+                }
             },
         )
     }
@@ -286,6 +492,15 @@ fun SettingsScreen(
                             onClick = onOpenAdminPanel,
                         )
                     }
+                    HorizontalDivider(color = dividerColor, modifier = Modifier.padding(horizontal = 14.dp))
+                    SettingsLinkRow(
+                        icon = AppIcons.Logout,
+                        title = if (isArabic) "حذف الحساب نهائياً" else "Delete account permanently",
+                        tint = AppColors.Danger,
+                        showChevron = false,
+                        onClick = { showDeleteDialog = true },
+                        modifier = Modifier.testTag("settings_delete_account_button"),
+                    )
                     HorizontalDivider(color = dividerColor, modifier = Modifier.padding(horizontal = 14.dp))
                     SettingsLinkRow(
                         icon = AppIcons.Logout,
