@@ -28,13 +28,11 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import com.fadfada.ui.components.AppIcons
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
@@ -65,7 +63,6 @@ import com.fadfada.core.utils.timeAgo
 import com.fadfada.data.ChatMessage
 import com.fadfada.data.ConversationSummary
 import com.fadfada.data.MessagesRepo
-import com.fadfada.data.Profile
 import com.fadfada.data.ProfileRepo
 import com.fadfada.data.SupabaseClient
 import com.fadfada.data.describeError
@@ -79,7 +76,6 @@ import com.fadfada.ui.components.ErrorStateView
 import com.fadfada.ui.components.GlassCard
 import com.fadfada.ui.components.LoadingState
 import com.fadfada.ui.components.PrimaryButton
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -100,7 +96,6 @@ fun MessagesScreen(
     var refreshing by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<Throwable?>(null) }
     var tableMissing by remember { mutableStateOf(false) }
-    var showNewChatSheet by remember { mutableStateOf(false) }
 
     suspend fun load(isRefresh: Boolean = false) {
         if (isRefresh) refreshing = true else loading = true
@@ -123,21 +118,6 @@ fun MessagesScreen(
 
     LaunchedEffect(Unit) { load() }
 
-    if (showNewChatSheet) {
-        NewMessageSheet(
-            onDismiss = { showNewChatSheet = false },
-            onSelectUser = { profile ->
-                showNewChatSheet = false
-                onOpenChat(
-                    profile.id,
-                    profile.displayName.ifBlank { profile.username },
-                    profile.username,
-                    profile.avatarUrl,
-                )
-            },
-        )
-    }
-
     AppBackdrop {
         Column(
             modifier = Modifier
@@ -147,15 +127,6 @@ fun MessagesScreen(
             AppScreenHeader(
                 title = tr("messages"),
                 onBack = onBack,
-                actions = {
-                    CircleGlassButton(
-                        icon = AppIcons.WritePost,
-                        contentDescription = tr("newMessage"),
-                        visualSize = 38.dp,
-                        onClick = { showNewChatSheet = true },
-                        modifier = Modifier.testTag("new_message_button"),
-                    )
-                },
             )
 
             PullToRefreshBox(
@@ -217,8 +188,6 @@ fun MessagesScreen(
                         title = tr("noMessagesYet"),
                         subtitle = tr("startConversation"),
                         icon = AppIcons.Messages,
-                        actionLabel = tr("newMessage"),
-                        onAction = { showNewChatSheet = true },
                     )
                     else -> LazyColumn(
                         modifier = Modifier.fillMaxSize(),
@@ -307,129 +276,6 @@ fun MessagesScreen(
                                         }
                                     }
                                 }
-                            }
-                        }
-                    }
-                }
-            }
-        }
-    }
-}
-
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-private fun NewMessageSheet(
-    onDismiss: () -> Unit,
-    onSelectUser: (Profile) -> Unit,
-) {
-    val pal = LocalFadfadaPalette.current
-    var query by remember { mutableStateOf("") }
-    var users by remember { mutableStateOf<List<Profile>>(emptyList()) }
-    var loading by remember { mutableStateOf(true) }
-
-    LaunchedEffect(query) {
-        delay(250)
-        loading = true
-        try {
-            val me = SupabaseClient.currentUserId
-            users = ProfileRepo.search(query.trim(), limit = 25).filterNot { it.id == me }
-        } catch (_: Throwable) {
-            users = emptyList()
-        } finally {
-            loading = false
-        }
-    }
-
-    ModalBottomSheet(
-        onDismissRequest = onDismiss,
-        containerColor = pal.sheetSurface,
-        contentColor = pal.textPrimary,
-    ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 16.dp)
-                .padding(bottom = 24.dp),
-        ) {
-            Text(
-                text = tr("newMessage"),
-                color = pal.textPrimary,
-                fontSize = 18.sp,
-                fontWeight = FontWeight.Black,
-            )
-            Spacer(Modifier.height(10.dp))
-            OutlinedTextField(
-                value = query,
-                onValueChange = { query = it },
-                singleLine = true,
-                placeholder = { Text(tr("searchUsers"), color = pal.textTertiary, fontSize = 13.5.sp) },
-                leadingIcon = { Icon(AppIcons.Search, contentDescription = null, modifier = Modifier.size(19.dp)) },
-                trailingIcon = if (query.isNotEmpty()) {
-                    {
-                        IconButton(onClick = { query = "" }) {
-                            Icon(AppIcons.Close, contentDescription = tr("cancel"), modifier = Modifier.size(18.dp))
-                        }
-                    }
-                } else null,
-                shape = RoundedCornerShape(18.dp),
-                modifier = Modifier.fillMaxWidth(),
-                colors = OutlinedTextFieldDefaults.colors(
-                    focusedTextColor = pal.textPrimary,
-                    unfocusedTextColor = pal.textPrimary,
-                    focusedContainerColor = pal.inputBgFocused,
-                    unfocusedContainerColor = pal.inputBg,
-                    focusedBorderColor = AppColors.Violet,
-                    unfocusedBorderColor = pal.hairline,
-                    focusedLeadingIconColor = AppColors.Violet,
-                    unfocusedLeadingIconColor = pal.textTertiary,
-                    focusedTrailingIconColor = pal.textSecondary,
-                    unfocusedTrailingIconColor = pal.textTertiary,
-                    focusedPlaceholderColor = pal.textTertiary,
-                    unfocusedPlaceholderColor = pal.textTertiary,
-                    cursorColor = AppColors.Violet,
-                ),
-            )
-            Spacer(Modifier.height(12.dp))
-            when {
-                loading -> Box(
-                    modifier = Modifier.fillMaxWidth().height(160.dp),
-                    contentAlignment = Alignment.Center,
-                ) { CircularProgressIndicator(color = AppColors.Violet) }
-                users.isEmpty() -> Box(
-                    modifier = Modifier.fillMaxWidth().height(120.dp),
-                    contentAlignment = Alignment.Center,
-                ) { Text(tr("noResults"), color = pal.textSecondary) }
-                else -> LazyColumn(
-                    modifier = Modifier.fillMaxWidth().height(320.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    items(users, key = { it.id }) { u ->
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clip(RoundedCornerShape(16.dp))
-                                .background(pal.glassFillMuted)
-                                .border(1.dp, pal.hairline, RoundedCornerShape(16.dp))
-                                .clickable { onSelectUser(u) }
-                                .padding(horizontal = 12.dp, vertical = 10.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            AppAvatar(url = u.avatarUrl, name = u.displayName.ifBlank { u.username }, size = 42.dp)
-                            Spacer(Modifier.width(12.dp))
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(
-                                    text = u.displayName.ifBlank { u.username },
-                                    color = pal.textPrimary,
-                                    fontWeight = FontWeight.Bold,
-                                    fontSize = 14.sp,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
-                                Text(
-                                    text = "@${u.username}",
-                                    fontSize = 11.5.sp,
-                                    color = pal.textSecondary,
-                                )
                             }
                         }
                     }
