@@ -102,13 +102,11 @@ object AuthRepo {
         SupabaseClient.deleteAccount(email, otp)
 
     suspend fun isUsernameFree(username: String): Boolean {
-        val rows = SupabaseClient.select(
-            table = "profiles",
-            columns = "id",
-            filters = listOf("username" to "ilike.${username.trim()}"),
-            limit = 1,
+        val result = SupabaseClient.rpc(
+            "is_username_available",
+            buildJsonObject { put("p_username", username.trim()) },
         )
-        return rows.isEmpty()
+        return (result as? JsonPrimitive)?.contentOrNull?.toBooleanStrictOrNull() == true
     }
 }
 
