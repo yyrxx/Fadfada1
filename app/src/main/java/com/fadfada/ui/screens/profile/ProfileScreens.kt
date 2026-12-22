@@ -69,6 +69,7 @@ import com.fadfada.core.theme.LocalFadfadaPalette
 import com.fadfada.core.utils.AppValidators
 import com.fadfada.core.utils.compactNumber
 import com.fadfada.core.utils.fullDate
+import com.fadfada.data.AuthRepo
 import com.fadfada.data.InteractionCache
 import com.fadfada.data.Post
 import com.fadfada.data.PostRepo
@@ -761,6 +762,13 @@ fun EditProfileScreen(
         busy = true
         scope.launch {
             try {
+                if (!cleanUser.equals(initialProfile.username, ignoreCase = true) &&
+                    !AuthRepo.isUsernameFree(cleanUser)
+                ) {
+                    usernameError = t("usernameTaken")
+                    return@launch
+                }
+
                 val newAvatarUrl = avatarUri?.let {
                     StorageRepo.uploadUri(context, it, "avatars")
                 }
