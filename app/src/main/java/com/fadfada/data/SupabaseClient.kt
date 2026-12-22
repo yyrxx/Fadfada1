@@ -374,11 +374,13 @@ object SupabaseClient {
         if (!tokenHash.isNullOrBlank()) {
             return try {
                 val verifyType = when (type) {
-                    "recovery" -> "recovery"
-                    "email_change" -> "email_change"
-                    "magiclink" -> "magiclink"
-                    else -> "email"
-                }
+    "signup" -> "signup"
+    "recovery" -> "recovery"
+    "email_change" -> "email_change"
+    "magiclink" -> "magiclink"
+    "email" -> "email"
+    else -> "email"
+}
                 val payload = buildJsonObject {
                     put("token_hash", tokenHash)
                     put("type", verifyType)
