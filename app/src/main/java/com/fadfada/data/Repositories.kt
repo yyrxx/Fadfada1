@@ -95,6 +95,12 @@ object AuthRepo {
 
     suspend fun changePassword(password: String) = SupabaseClient.updatePassword(password)
 
+    suspend fun requestAccountDeletionOtp(email: String) =
+        SupabaseClient.requestAccountDeletionOtp(email)
+
+    suspend fun deleteAccount(email: String, otp: String) =
+        SupabaseClient.deleteAccount(email, otp)
+
     suspend fun isUsernameFree(username: String): Boolean {
         val rows = SupabaseClient.select(
             table = "profiles",
