@@ -1,3 +1,4 @@
+
 package com.fadfada.ui.screens.auth
 
 import androidx.compose.foundation.background
@@ -392,10 +393,15 @@ fun RegisterScreen(
         val t: (String) -> String = { AppStrings.get(lang, it) }
         userErr = AppValidators.username(username, t)
         nameErr = AppValidators.notEmpty(displayName, t)
-        emailErr = AppValidators.email(email, t)
+
+        // Gmail مسموح فقط عند إنشاء حساب جديد.
+        emailErr = AppValidators.gmailEmail(email, t)
+
         passErr = AppValidators.password(password, t)
         confirmErr = AppValidators.match(confirm, password, t)
+
         if (listOf(userErr, nameErr, emailErr, passErr, confirmErr).any { it != null } || busy) return
+
         busy = true
         error = null
         scope.launch {
