@@ -131,6 +131,8 @@ fun ProfileScreen(
     var savedLoading by remember(targetId) { mutableStateOf(false) }
     var savedError by remember(targetId) { mutableStateOf<Throwable?>(null) }
     var isFollowing by remember(targetId) { mutableStateOf(false) }
+    var followStatus by remember(targetId) { mutableStateOf("none") }
+    var targetFollowsMe by remember(targetId) { mutableStateOf(false) }
     var isBlocked by remember(targetId) { mutableStateOf(false) }
     var loading by remember(targetId) { mutableStateOf(true) }
     var error by remember(targetId) { mutableStateOf<Throwable?>(null) }
@@ -178,6 +180,8 @@ fun ProfileScreen(
             profile = p
             if (!isMe && p != null) {
                 isFollowing = SocialRepo.isFollowing(uid)
+                followStatus = SocialRepo.followRequestStatus(uid)
+                targetFollowsMe = ProfileRepo.followerIds(SupabaseClient.currentUserId ?: "").contains(uid)
                 isBlocked = SocialRepo.isBlocked(uid)
             }
             loadPosts(uid)
@@ -199,6 +203,11 @@ fun ProfileScreen(
     }
 
     val p = profile
+    val canMessage = p != null && (!p.isPrivate || isFollowing) && when (p.messagePrivacy) {
+        "followers" -> isFollowing
+        "following" -> targetFollowsMe
+        else -> true
+    }
     if (showUserActions && p != null) {
         UserActionsSheet(
             username = p.username,
@@ -398,23 +407,30 @@ fun ProfileScreen(
                                                 verticalAlignment = Alignment.CenterVertically,
                                                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                                             ) {
-                                                CircleGlassButton(
-                                                    icon = AppIcons.Messages,
-                                                    contentDescription = tr("messages"),
-                                                    visualSize = 44.dp,
-                                                    onClick = {
-                                                        onOpenChat(
-                                                            p.id,
-                                                            p.displayName.ifBlank { p.username },
-                                                            p.username,
-                                                            p.avatarUrl,
-                                                        )
-                                                    },
-                                                    modifier = Modifier.testTag("profile_message_button"),
-                                                )
+                                                if (!p.isPrivate || isFollowing) {
+                                                    CircleGlassButton(
+                                                        icon = AppIcons.Messages,
+                                                        contentDescription = tr("messages"),
+                                                        visualSize = 44.dp,
+                                                        onClick = {
+                                                            onOpenChat(
+                                                                p.id,
+                                                                p.displayName.ifBlank { p.username },
+                                                                p.username,
+                                                                p.avatarUrl,
+                                                            )
+                                                        },
+                                                        modifier = Modifier.testTag("profile_message_button"),
+                                                    )
+                                                }
 
                                                 PrimaryButton(
-                                                    label = if (isFollowing) tr("unfollow") else tr("follow"),
+                                                    enabled = followStatus != "pending",
+                                                    label = when {
+                                                        isFollowing -> tr("unfollow")
+                                                        followStatus == "pending" -> if (ar) "تم إرسال الطلب" else "Requested"
+                                                        else -> tr("follow")
+                                                    },
                                                     expand = false,
                                                     height = 44.dp,
                                                     onClick = {
@@ -426,12 +442,17 @@ fun ProfileScreen(
                                                                     profile = p.copy(
                                                                         followersCount = (p.followersCount - 1).coerceAtLeast(0),
                                                                     )
-                                                                } else {
-                                                                    SocialRepo.follow(p.id)
-                                                                    isFollowing = true
-                                                                    profile = p.copy(
-                                                                        followersCount = p.followersCount + 1,
-                                                                    )
+                                                                } else if (followStatus != "pending") {
+                                                                    val result = SocialRepo.follow(p.id)
+                                                                    if (result == "pending") {
+                                                                        followStatus = "pending"
+                                                                    } else {
+                                                                        isFollowing = true
+                                                                        followStatus = "following"
+                                                                        profile = p.copy(
+                                                                            followersCount = p.followersCount + 1,
+                                                                        )
+                                                                    }
                                                                 }
                                                             } catch (e: Throwable) {
                                                                 Toast.makeText(
