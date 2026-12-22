@@ -1,3 +1,4 @@
+
 package com.fadfada.core.l10n
 
 import androidx.compose.runtime.Composable
@@ -27,6 +28,7 @@ object AppStrings {
         "createYourAccount" to "أنشئ حسابك في فضفضة",
         "joinFadfada" to "انضم إلى فضفضة",
         "invalidEmail" to "بريد إلكتروني غير صالح",
+        "gmailOnly" to "يُسمح باستخدام بريد Gmail فقط (gmail.com)",
         "required" to "هذا الحقل مطلوب",
         "minPassword" to "كلمة المرور 6 أحرف على الأقل",
         "passwordMismatch" to "كلمتا المرور غير متطابقتين",
@@ -284,6 +286,7 @@ object AppStrings {
         "createYourAccount" to "Create your Fadfada account",
         "joinFadfada" to "Join Fadfada",
         "invalidEmail" to "Invalid email address",
+        "gmailOnly" to "Only Gmail addresses are allowed (gmail.com)",
         "required" to "This field is required",
         "minPassword" to "Password must be at least 6 characters",
         "passwordMismatch" to "Passwords do not match",
