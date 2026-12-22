@@ -60,7 +60,7 @@ Deno.serve(async (req: Request) => {
   const { data: verifiedData, error: otpError } = await verifyClient.auth.verifyOtp({
     email,
     token,
-    type: "email",
+    type: "recovery",
   });
   if (otpError || verifiedData.user?.id !== currentUser.id) {
     return json(400, { error: "Invalid or expired verification code" });
