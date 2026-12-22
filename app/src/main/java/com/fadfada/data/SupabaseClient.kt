@@ -1,3 +1,4 @@
+
 package com.fadfada.data
 
 import android.content.SharedPreferences
@@ -232,6 +233,7 @@ object SupabaseClient {
     // -----------------------------------------------------------------------
     // Auth endpoints
     // -----------------------------------------------------------------------
+
     suspend fun signIn(email: String, password: String): AuthSession {
         requireConfig()
         val payload = buildJsonObject {
@@ -315,6 +317,97 @@ object SupabaseClient {
     }
 
     /**
+     * Sends an email OTP for account deletion confirmation.
+     *
+     * The OTP is verified by the delete-account Edge Function.
+     * This method does not create or replace the current app session.
+     */
+    suspend fun requestAccountDeletionOtp(email: String) {
+        requireConfig()
+
+        val currentEmail = currentUserEmail?.trim()?.lowercase()
+        val requestedEmail = email.trim().lowercase()
+
+        if (currentUserId.isNullOrBlank()) {
+            throw SupabaseException("auth", message = "You must be signed in")
+        }
+
+        if (currentEmail.isNullOrBlank() || requestedEmail != currentEmail) {
+            throw SupabaseException(
+                "auth",
+                message = "The email does not match the signed-in account",
+            )
+        }
+
+        val payload = buildJsonObject {
+            put("email", requestedEmail)
+            put("create_user", false)
+        }
+
+        val req = Request.Builder()
+            .url("$url/auth/v1/otp")
+            .apply {
+                authHeaders(false).forEach { (k, v) -> header(k, v) }
+            }
+            .post(payload.toString().toRequestBody(jsonMediaType))
+            .build()
+
+        executeRaw(req, "auth", allowRefresh = false)
+    }
+
+    /**
+     * Verifies the deletion OTP on the server and requests permanent deletion.
+     *
+     * The Edge Function must:
+     * - Validate the current user's access token.
+     * - Verify the supplied email OTP using Supabase Auth.
+     * - Confirm that the verified user ID matches the caller's user ID.
+     * - Delete the user's data and Auth account using its server-side service role.
+     *
+     * The app session is cleared only after the Edge Function succeeds.
+     */
+    suspend fun deleteAccount(email: String, otp: String) {
+        requireConfig()
+
+        val currentSession = session
+            ?: throw SupabaseException("auth", message = "You must be signed in")
+
+        val requestedEmail = email.trim().lowercase()
+        val currentEmail = currentSession.email?.trim()?.lowercase()
+
+        if (currentEmail.isNullOrBlank() || requestedEmail != currentEmail) {
+            throw SupabaseException(
+                "auth",
+                message = "The email does not match the signed-in account",
+            )
+        }
+
+        val cleanOtp = otp.trim()
+        if (cleanOtp.isBlank()) {
+            throw SupabaseException("auth", message = "Verification code is required")
+        }
+
+        val payload = buildJsonObject {
+            put("email", requestedEmail)
+            put("token", cleanOtp)
+        }
+
+        val req = Request.Builder()
+            .url("$url/functions/v1/delete-account")
+            .apply {
+                authHeaders(true).forEach { (k, v) -> header(k, v) }
+                header("Content-Type", "application/json")
+            }
+            .post(payload.toString().toRequestBody(jsonMediaType))
+            .build()
+
+        executeRaw(req, "account_deletion", allowRefresh = false)
+
+        // Clear the local session only after the server confirms deletion.
+        saveSession(null)
+    }
+
+    /**
      * Handles Supabase Auth redirect deep links (fadfada://auth/callback)
      * supporting both implicit token fragments (#access_token=...&refresh_token=...)
      * and OTP token hashes (?token_hash=...&type=...).
@@ -374,13 +467,13 @@ object SupabaseClient {
         if (!tokenHash.isNullOrBlank()) {
             return try {
                 val verifyType = when (type) {
-    "signup" -> "signup"
-    "recovery" -> "recovery"
-    "email_change" -> "email_change"
-    "magiclink" -> "magiclink"
-    "email" -> "email"
-    else -> "email"
-}
+                    "signup" -> "signup"
+                    "recovery" -> "recovery"
+                    "email_change" -> "email_change"
+                    "magiclink" -> "magiclink"
+                    "email" -> "email"
+                    else -> "email"
+                }
                 val payload = buildJsonObject {
                     put("token_hash", tokenHash)
                     put("type", verifyType)
@@ -421,6 +514,7 @@ object SupabaseClient {
     // -----------------------------------------------------------------------
     // PostgREST endpoints
     // -----------------------------------------------------------------------
+
     suspend fun select(
         table: String,
         columns: String = "*",
@@ -542,6 +636,7 @@ object SupabaseClient {
     // -----------------------------------------------------------------------
     // Storage endpoints
     // -----------------------------------------------------------------------
+
     suspend fun uploadBinary(
         bucket: String,
         path: String,
