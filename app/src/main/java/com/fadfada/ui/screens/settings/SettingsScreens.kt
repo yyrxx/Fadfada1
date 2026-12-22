@@ -116,6 +116,8 @@ fun SettingsScreen(
     var anonDefault by remember(profile?.id, profile?.anonymousByDefault) { mutableStateOf(profile?.anonymousByDefault ?: false) }
     var isPrivate by remember(profile?.id, profile?.isPrivate) { mutableStateOf(profile?.isPrivate ?: false) }
     var messagePrivacy by remember(profile?.id, profile?.messagePrivacy) { mutableStateOf(profile?.messagePrivacy ?: "everyone") }
+    var showOnlineStatus by remember(profile?.id, profile?.showOnlineStatus) { mutableStateOf(profile?.showOnlineStatus ?: true) }
+    var lastSeenVisibility by remember(profile?.id, profile?.lastSeenVisibility) { mutableStateOf(profile?.lastSeenVisibility ?: "everyone") }
     var showLogoutDialog by remember { mutableStateOf(false) }
 
     var showDeleteDialog by remember { mutableStateOf(false) }
@@ -515,6 +517,57 @@ fun SettingsScreen(
                                     onProfileUpdated()
                                 } catch (e: Throwable) {
                                     messagePrivacy = old
+                                    Toast.makeText(context, describeError(e, t), Toast.LENGTH_SHORT).show()
+                                }
+                            }
+                        },
+                    )
+                    Spacer(Modifier.height(8.dp))
+                    HorizontalDivider(color = dividerColor, modifier = Modifier.padding(horizontal = 14.dp))
+                    PrivacyToggleRow(
+                        icon = AppIcons.UserPlus,
+                        title = if (isArabic) "إظهار حالة متصل الآن" else "Show online status",
+                        checked = showOnlineStatus,
+                        onCheckedChange = { v ->
+                            val old = showOnlineStatus
+                            showOnlineStatus = v
+                            scope.launch {
+                                try {
+                                    ProfileRepo.update(buildJsonObject { put("show_online_status", v) })
+                                    onProfileUpdated()
+                                } catch (e: Throwable) {
+                                    showOnlineStatus = old
+                                    Toast.makeText(context, describeError(e, t), Toast.LENGTH_SHORT).show()
+                                }
+                            }
+                        },
+                    )
+                    Spacer(Modifier.height(10.dp))
+                    Text(
+                        if (isArabic) "من يستطيع رؤية آخر ظهورك" else "Who can see your last seen",
+                        color = pal.textPrimary,
+                        fontWeight = FontWeight.SemiBold,
+                        fontSize = 13.5.sp,
+                        modifier = Modifier.padding(horizontal = 14.dp),
+                    )
+                    CategoryChips(
+                        labels = if (isArabic) listOf("الجميع", "المتابعون فقط", "لا أحد")
+                                 else listOf("Everyone", "Followers only", "Nobody"),
+                        selected = when (lastSeenVisibility) {
+                            "followers" -> 1
+                            "none" -> 2
+                            else -> 0
+                        },
+                        onSelect = { index ->
+                            val next = listOf("everyone", "followers", "none")[index]
+                            val old = lastSeenVisibility
+                            lastSeenVisibility = next
+                            scope.launch {
+                                try {
+                                    ProfileRepo.update(buildJsonObject { put("last_seen_visibility", next) })
+                                    onProfileUpdated()
+                                } catch (e: Throwable) {
+                                    lastSeenVisibility = old
                                     Toast.makeText(context, describeError(e, t), Toast.LENGTH_SHORT).show()
                                 }
                             }
