@@ -68,6 +68,7 @@ import com.fadfada.data.AuthRepo
 import com.fadfada.data.Profile
 import com.fadfada.data.ProfileRepo
 import com.fadfada.data.SocialRepo
+import com.fadfada.data.str
 import com.fadfada.data.SupabaseClient
 import com.fadfada.data.describeError
 import com.fadfada.ui.components.AppAvatar
@@ -113,6 +114,8 @@ fun SettingsScreen(
     var showFollowing by remember(profile?.id, profile?.showFollowing) { mutableStateOf(profile?.showFollowing ?: true) }
     var showGroups by remember(profile?.id, profile?.showGroups) { mutableStateOf(profile?.showGroups ?: true) }
     var anonDefault by remember(profile?.id, profile?.anonymousByDefault) { mutableStateOf(profile?.anonymousByDefault ?: false) }
+    var isPrivate by remember(profile?.id, profile?.isPrivate) { mutableStateOf(profile?.isPrivate ?: false) }
+    var messagePrivacy by remember(profile?.id, profile?.messagePrivacy) { mutableStateOf(profile?.messagePrivacy ?: "everyone") }
     var showLogoutDialog by remember { mutableStateOf(false) }
 
     var showDeleteDialog by remember { mutableStateOf(false) }
@@ -467,7 +470,63 @@ fun SettingsScreen(
                             updatePrivacy("anonymous_by_default", v) { anonDefault = !v }
                         },
                     )
+                    HorizontalDivider(color = dividerColor, modifier = Modifier.padding(horizontal = 14.dp))
+                    PrivacyToggleRow(
+                        icon = AppIcons.Block,
+                        title = if (isArabic) "حساب خاص" else "Private account",
+                        checked = isPrivate,
+                        onCheckedChange = { v ->
+                            val old = isPrivate
+                            isPrivate = v
+                            scope.launch {
+                                try {
+                                    ProfileRepo.update(buildJsonObject { put("is_private", v) })
+                                    onProfileUpdated()
+                                } catch (e: Throwable) {
+                                    isPrivate = old
+                                    Toast.makeText(context, describeError(e, t), Toast.LENGTH_SHORT).show()
+                                }
+                            }
+                        },
+                    )
+                    Spacer(Modifier.height(10.dp))
+                    Text(
+                        if (isArabic) "من يستطيع مراسلتي" else "Who can message me",
+                        color = pal.textPrimary,
+                        fontWeight = FontWeight.SemiBold,
+                        fontSize = 13.5.sp,
+                        modifier = Modifier.padding(horizontal = 14.dp),
+                    )
+                    CategoryChips(
+                        labels = if (isArabic) listOf("الجميع", "المتابعون فقط", "الأشخاص الذين أتابعهم")
+                                 else listOf("Everyone", "Followers only", "People I follow"),
+                        selected = when (messagePrivacy) {
+                            "followers" -> 1
+                            "following" -> 2
+                            else -> 0
+                        },
+                        onSelect = { index ->
+                            val next = listOf("everyone", "followers", "following")[index]
+                            val old = messagePrivacy
+                            messagePrivacy = next
+                            scope.launch {
+                                try {
+                                    ProfileRepo.update(buildJsonObject { put("message_privacy", next) })
+                                    onProfileUpdated()
+                                } catch (e: Throwable) {
+                                    messagePrivacy = old
+                                    Toast.makeText(context, describeError(e, t), Toast.LENGTH_SHORT).show()
+                                }
+                            }
+                        },
+                    )
+                    Spacer(Modifier.height(8.dp))
                 }
+
+                FollowRequestsPanel(
+                    isArabic = isArabic,
+                    onChanged = onProfileUpdated,
+                )
 
                 Spacer(Modifier.height(8.dp))
                 SectionTitle(tr("account"))
@@ -520,6 +579,79 @@ fun SettingsScreen(
                     modifier = Modifier.align(Alignment.CenterHorizontally),
                 )
                 Spacer(Modifier.height(24.dp))
+            }
+        }
+    }
+}
+
+@Composable
+private fun FollowRequestsPanel(
+    isArabic: Boolean,
+    onChanged: () -> Unit,
+) {
+    val context = LocalContext.current
+    val lang = LocalLangCode.current
+    val t: (String) -> String = { AppStrings.get(lang, it) }
+    val scope = rememberCoroutineScope()
+    var requests by remember { mutableStateOf<List<String>>(emptyList()) }
+    var busyId by remember { mutableStateOf<String?>(null) }
+
+    suspend fun reload() {
+        requests = try {
+            SocialRepo.pendingFollowRequests().map { it.str("follower_id") }.filter { it.isNotBlank() }
+        } catch (_: Throwable) {
+            emptyList()
+        }
+    }
+
+    LaunchedEffect(Unit) { reload() }
+
+    if (requests.isNotEmpty()) {
+        Spacer(Modifier.height(8.dp))
+        SectionTitle(if (isArabic) "طلبات المتابعة" else "Follow requests")
+        GlassCard(radius = 20.dp, padding = PaddingValues(12.dp)) {
+            requests.forEachIndexed { index, followerId ->
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        if (isArabic) "طلب متابعة جديد" else "New follow request",
+                        color = LocalFadfadaPalette.current.textPrimary,
+                        fontSize = 13.sp,
+                        modifier = Modifier.weight(1f),
+                    )
+                    TextButton(
+                        enabled = busyId == null,
+                        onClick = {
+                            busyId = followerId
+                            scope.launch {
+                                try {
+                                    SocialRepo.respondFollowRequest(followerId, true)
+                                    reload()
+                                    onChanged()
+                                } catch (e: Throwable) {
+                                    Toast.makeText(context, describeError(e, t), Toast.LENGTH_SHORT).show()
+                                } finally { busyId = null }
+                            }
+                        },
+                    ) { Text(if (isArabic) "قبول" else "Accept") }
+                    TextButton(
+                        enabled = busyId == null,
+                        onClick = {
+                            busyId = followerId
+                            scope.launch {
+                                try {
+                                    SocialRepo.respondFollowRequest(followerId, false)
+                                    reload()
+                                } catch (e: Throwable) {
+                                    Toast.makeText(context, describeError(e, t), Toast.LENGTH_SHORT).show()
+                                } finally { busyId = null }
+                            }
+                        },
+                    ) { Text(if (isArabic) "رفض" else "Decline", color = MaterialTheme.colorScheme.error) }
+                }
+                if (index != requests.lastIndex) HorizontalDivider()
             }
         }
     }
