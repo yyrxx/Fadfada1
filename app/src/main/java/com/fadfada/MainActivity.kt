@@ -18,6 +18,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.lifecycle.ViewModel
+import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -31,6 +32,8 @@ import com.fadfada.core.theme.ThemePref
 import com.fadfada.core.l10n.LocalLangCode
 import com.fadfada.core.theme.FadfadaTheme
 import com.fadfada.ui.AppViewModel
+import com.fadfada.data.ProfileRepo
+import kotlinx.coroutines.launch
 import com.fadfada.ui.screens.auth.BannedScreen
 import com.fadfada.ui.screens.auth.ForgotPasswordScreen
 import com.fadfada.ui.screens.auth.LoginScreen
@@ -168,6 +171,20 @@ class MainActivity : ComponentActivity() {
                 }
             }
         }
+    }
+
+    override fun onStart() {
+        super.onStart()
+        lifecycleScope.launch {
+            try { ProfileRepo.updatePresence(true) } catch (_: Throwable) { }
+        }
+    }
+
+    override fun onStop() {
+        lifecycleScope.launch {
+            try { ProfileRepo.updatePresence(false) } catch (_: Throwable) { }
+        }
+        super.onStop()
     }
 
     override fun onNewIntent(intent: Intent) {
