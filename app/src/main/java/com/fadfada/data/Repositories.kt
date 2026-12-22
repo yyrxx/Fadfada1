@@ -192,6 +192,14 @@ object ProfileRepo {
         )
     }
 
+    suspend fun updatePresence(isOnline: Boolean) {
+        if (SupabaseClient.currentUserId.isNullOrBlank()) return
+        SupabaseClient.rpc(
+            function = "set_my_presence",
+            params = buildJsonObject { put("p_is_online", isOnline) },
+        )
+    }
+
     suspend fun followerIds(userId: String): List<String> =
         SupabaseClient.select(
             table = "follows",
