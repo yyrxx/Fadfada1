@@ -1,3 +1,4 @@
+
 package com.fadfada.ui.screens.profile
 
 import android.net.Uri
@@ -113,6 +114,7 @@ fun ProfileScreen(
     if (!isMe && onBack != null) {
         BackHandler(onBack = onBack)
     }
+
     val context = LocalContext.current
     val lang = LocalLangCode.current
     val ar = isArabic()
@@ -138,7 +140,11 @@ fun ProfileScreen(
     suspend fun loadPosts(uid: String) {
         val loaded = if (isMe) {
             val regular = PostRepo.feed(authorId = uid, limit = 40)
-            val anon = try { PostRepo.myAnonymousPosts(40) } catch (_: Throwable) { emptyList() }
+            val anon = try {
+                PostRepo.myAnonymousPosts(40)
+            } catch (_: Throwable) {
+                emptyList()
+            }
             (regular + anon).distinctBy { it.id }.sortedByDescending { it.createdAtMillis }
         } else {
             PostRepo.feed(authorId = uid, limit = 40)
@@ -241,15 +247,24 @@ fun ProfileScreen(
     }
 
     val content: @Composable () -> Unit = {
-        Box(modifier = Modifier.fillMaxSize().let { if (!isMe) it.safeDrawingPadding() else it.statusBarsPadding() }) {
+        Box(
+            modifier = Modifier.fillMaxSize().let {
+                if (!isMe) it.safeDrawingPadding() else it.statusBarsPadding()
+            },
+        ) {
             when {
                 loading -> LoadingState()
-                error != null -> ErrorStateView(error = error!!, onRetry = { scope.launch { loadAll() } })
+                error != null -> ErrorStateView(
+                    error = error!!,
+                    onRetry = { scope.launch { loadAll() } },
+                )
                 p == null -> EmptyState(title = tr("empty"), icon = AppIcons.Profile)
                 else -> {
                     LazyColumn(
                         modifier = Modifier.fillMaxSize(),
-                        contentPadding = PaddingValues(bottom = bottomPadding.calculateBottomPadding()),
+                        contentPadding = PaddingValues(
+                            bottom = bottomPadding.calculateBottomPadding(),
+                        ),
                         verticalArrangement = Arrangement.spacedBy(10.dp),
                     ) {
                         item(key = "profile_header") {
@@ -268,6 +283,7 @@ fun ProfileScreen(
                                             modifier = Modifier.fillMaxSize(),
                                         )
                                     }
+
                                     Box(
                                         modifier = Modifier
                                             .fillMaxSize()
@@ -288,17 +304,16 @@ fun ProfileScreen(
                                             .padding(horizontal = 10.dp, vertical = 10.dp),
                                         verticalAlignment = Alignment.CenterVertically,
                                     ) {
-                                    
-if (onBack != null) {
-    BackHandler(onBack = onBack)
-}
+                                        if (onBack != null) {
                                             CircleGlassButton(
                                                 icon = AppIcons.Back,
                                                 contentDescription = tr("back"),
-                                                onClick = onBack,
+                                                onClick = { onBack() },
                                             )
                                         }
+
                                         Spacer(Modifier.weight(1f))
+
                                         if (isMe) {
                                             CircleGlassButton(
                                                 icon = AppIcons.Settings,
@@ -333,17 +348,30 @@ if (onBack != null) {
                                                 .background(MaterialTheme.colorScheme.background)
                                                 .padding(4.dp),
                                         ) {
-                                            AppAvatar(url = p.avatarUrl, name = p.displayName.ifBlank { p.username }, size = 76.dp)
+                                            AppAvatar(
+                                                url = p.avatarUrl,
+                                                name = p.displayName.ifBlank { p.username },
+                                                size = 76.dp,
+                                            )
                                         }
+
                                         Spacer(Modifier.weight(1f))
+
                                         if (isMe) {
                                             Box(
                                                 modifier = Modifier
                                                     .minimumInteractiveComponentSize()
                                                     .height(44.dp)
                                                     .clip(RoundedCornerShape(16.dp))
-                                                    .background(pal.glassFillElevated, RoundedCornerShape(16.dp))
-                                                    .border(1.dp, pal.glassBorderBrush, RoundedCornerShape(16.dp))
+                                                    .background(
+                                                        pal.glassFillElevated,
+                                                        RoundedCornerShape(16.dp),
+                                                    )
+                                                    .border(
+                                                        1.dp,
+                                                        pal.glassBorderBrush,
+                                                        RoundedCornerShape(16.dp),
+                                                    )
                                                     .clickable(onClick = onOpenEditProfile)
                                                     .padding(horizontal = 16.dp)
                                                     .testTag("edit_profile_button"),
@@ -384,6 +412,7 @@ if (onBack != null) {
                                                     },
                                                     modifier = Modifier.testTag("profile_message_button"),
                                                 )
+
                                                 PrimaryButton(
                                                     label = if (isFollowing) tr("unfollow") else tr("follow"),
                                                     expand = false,
@@ -394,14 +423,22 @@ if (onBack != null) {
                                                                 if (isFollowing) {
                                                                     SocialRepo.unfollow(p.id)
                                                                     isFollowing = false
-                                                                    profile = p.copy(followersCount = (p.followersCount - 1).coerceAtLeast(0))
+                                                                    profile = p.copy(
+                                                                        followersCount = (p.followersCount - 1).coerceAtLeast(0),
+                                                                    )
                                                                 } else {
                                                                     SocialRepo.follow(p.id)
                                                                     isFollowing = true
-                                                                    profile = p.copy(followersCount = p.followersCount + 1)
+                                                                    profile = p.copy(
+                                                                        followersCount = p.followersCount + 1,
+                                                                    )
                                                                 }
                                                             } catch (e: Throwable) {
-                                                                Toast.makeText(context, describeError(e, t), Toast.LENGTH_SHORT).show()
+                                                                Toast.makeText(
+                                                                    context,
+                                                                    describeError(e, t),
+                                                                    Toast.LENGTH_SHORT,
+                                                                ).show()
                                                             }
                                                         }
                                                     },
@@ -420,20 +457,39 @@ if (onBack != null) {
                                                 fontWeight = FontWeight.Black,
                                             )
                                             Spacer(Modifier.width(6.dp))
-                                            Icon(AppIcons.Verified, contentDescription = null, tint = AppColors.Blue, modifier = Modifier.size(18.dp))
+                                            Icon(
+                                                AppIcons.Verified,
+                                                contentDescription = null,
+                                                tint = AppColors.Blue,
+                                                modifier = Modifier.size(18.dp),
+                                            )
                                         }
+
                                         Text(
                                             text = "@${p.username}",
                                             fontSize = 13.sp,
                                             color = pal.textSecondary,
                                         )
+
                                         if (p.bio.isNotBlank()) {
                                             Spacer(Modifier.height(8.dp))
-                                            Text(p.bio, color = pal.textPrimary, fontSize = 13.5.sp, lineHeight = 20.sp)
+                                            Text(
+                                                p.bio,
+                                                color = pal.textPrimary,
+                                                fontSize = 13.5.sp,
+                                                lineHeight = 20.sp,
+                                            )
                                         }
+
                                         Spacer(Modifier.height(8.dp))
+
                                         Row(verticalAlignment = Alignment.CenterVertically) {
-                                            Icon(AppIcons.Calendar, contentDescription = null, modifier = Modifier.size(15.dp), tint = pal.textTertiary)
+                                            Icon(
+                                                AppIcons.Calendar,
+                                                contentDescription = null,
+                                                modifier = Modifier.size(15.dp),
+                                                tint = pal.textTertiary,
+                                            )
                                             Spacer(Modifier.width(6.dp))
                                             Text(
                                                 text = "${tr("joinDate")} ${fullDate(p.createdAtMillis)}",
@@ -441,8 +497,17 @@ if (onBack != null) {
                                                 color = pal.textTertiary,
                                             )
                                         }
+
                                         Spacer(Modifier.height(14.dp))
-                                        GlassCard(radius = 22.dp, elevated = true, padding = PaddingValues(vertical = 14.dp, horizontal = 8.dp)) {
+
+                                        GlassCard(
+                                            radius = 22.dp,
+                                            elevated = true,
+                                            padding = PaddingValues(
+                                                vertical = 14.dp,
+                                                horizontal = 8.dp,
+                                            ),
+                                        ) {
                                             Row(
                                                 modifier = Modifier.fillMaxWidth(),
                                                 verticalAlignment = Alignment.CenterVertically,
@@ -452,28 +517,58 @@ if (onBack != null) {
                                                     label = tr("posts"),
                                                     modifier = Modifier.weight(1f),
                                                 )
-                                                Box(Modifier.width(1.dp).height(28.dp).background(pal.hairline))
+
+                                                Box(
+                                                    Modifier
+                                                        .width(1.dp)
+                                                        .height(28.dp)
+                                                        .background(pal.hairline),
+                                                )
+
                                                 StatTile(
-                                                    value = if (isMe || p.showFollowers) compactNumber(p.followersCount) else "—",
+                                                    value = if (isMe || p.showFollowers) {
+                                                        compactNumber(p.followersCount)
+                                                    } else {
+                                                        "—"
+                                                    },
                                                     label = tr("followers"),
                                                     modifier = Modifier
                                                         .weight(1f)
                                                         .let {
                                                             if (isMe || p.showFollowers) {
-                                                                it.clickable { onOpenFollowList(p.id, true) }
-                                                            } else it
+                                                                it.clickable {
+                                                                    onOpenFollowList(p.id, true)
+                                                                }
+                                                            } else {
+                                                                it
+                                                            }
                                                         },
                                                 )
-                                                Box(Modifier.width(1.dp).height(28.dp).background(pal.hairline))
+
+                                                Box(
+                                                    Modifier
+                                                        .width(1.dp)
+                                                        .height(28.dp)
+                                                        .background(pal.hairline),
+                                                )
+
                                                 StatTile(
-                                                    value = if (isMe || p.showFollowing) compactNumber(p.followingCount) else "—",
+                                                    value = if (isMe || p.showFollowing) {
+                                                        compactNumber(p.followingCount)
+                                                    } else {
+                                                        "—"
+                                                    },
                                                     label = tr("following"),
                                                     modifier = Modifier
                                                         .weight(1f)
                                                         .let {
                                                             if (isMe || p.showFollowing) {
-                                                                it.clickable { onOpenFollowList(p.id, false) }
-                                                            } else it
+                                                                it.clickable {
+                                                                    onOpenFollowList(p.id, false)
+                                                                }
+                                                            } else {
+                                                                it
+                                                            }
                                                         },
                                                 )
                                             }
@@ -497,19 +592,35 @@ if (onBack != null) {
                         if (isMe && profileTab == 1) {
                             when {
                                 savedLoading -> item(key = "saved_loading") {
-                                    Box(modifier = Modifier.fillMaxWidth().height(180.dp)) { LoadingState() }
-                                }
-                                savedError != null -> item(key = "saved_error") {
-                                    Box(modifier = Modifier.fillMaxWidth().height(220.dp)) {
-                                        ErrorStateView(error = savedError!!, onRetry = { scope.launch { loadSaved() } })
+                                    Box(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .height(180.dp),
+                                    ) {
+                                        LoadingState()
                                     }
                                 }
+
+                                savedError != null -> item(key = "saved_error") {
+                                    Box(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .height(220.dp),
+                                    ) {
+                                        ErrorStateView(
+                                            error = savedError!!,
+                                            onRetry = { scope.launch { loadSaved() } },
+                                        )
+                                    }
+                                }
+
                                 savedPosts.isEmpty() -> item(key = "saved_empty") {
                                     EmptyState(
                                         title = tr("noSavedPostsYet"),
                                         icon = AppIcons.Bookmark,
                                     )
                                 }
+
                                 else -> items(savedPosts, key = { "saved_${it.id}" }) { post ->
                                     PostCard(
                                         post = post,
@@ -526,7 +637,10 @@ if (onBack != null) {
                             }
                         } else if (posts.isEmpty()) {
                             item(key = "profile_posts_empty") {
-                                EmptyState(title = tr("noPostsYet"), icon = AppIcons.Inbox)
+                                EmptyState(
+                                    title = tr("noPostsYet"),
+                                    icon = AppIcons.Inbox,
+                                )
                             }
                         } else {
                             items(posts, key = { it.id }) { post ->
@@ -535,7 +649,9 @@ if (onBack != null) {
                                     canManage = isAdmin || isMe,
                                     onOpenDetails = { onOpenPost(post.id) },
                                     onOpenProfile = onOpenProfile,
-                                    onDeleted = { posts = posts.filterNot { it.id == post.id } },
+                                    onDeleted = {
+                                        posts = posts.filterNot { it.id == post.id }
+                                    },
                                     modifier = Modifier.padding(horizontal = 12.dp),
                                 )
                             }
@@ -554,7 +670,11 @@ if (onBack != null) {
 }
 
 @Composable
-private fun StatTile(value: String, label: String, modifier: Modifier = Modifier) {
+private fun StatTile(
+    value: String,
+    label: String,
+    modifier: Modifier = Modifier,
+) {
     val pal = LocalFadfadaPalette.current
     Column(
         modifier = modifier
@@ -562,8 +682,17 @@ private fun StatTile(value: String, label: String, modifier: Modifier = Modifier
             .padding(vertical = 4.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        Text(value, color = pal.textPrimary, fontWeight = FontWeight.Black, fontSize = 18.sp)
-        Text(label, fontSize = 11.5.sp, color = pal.textSecondary)
+        Text(
+            value,
+            color = pal.textPrimary,
+            fontWeight = FontWeight.Black,
+            fontSize = 18.sp,
+        )
+        Text(
+            label,
+            fontSize = 11.5.sp,
+            color = pal.textSecondary,
+        )
     }
 }
 
@@ -587,10 +716,15 @@ fun EditProfileScreen(
     var busy by remember { mutableStateOf(false) }
     var usernameError by remember { mutableStateOf<String?>(null) }
 
-    val avatarPicker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
+    val avatarPicker = rememberLauncherForActivityResult(
+        ActivityResultContracts.PickVisualMedia(),
+    ) { uri ->
         if (uri != null) avatarUri = uri
     }
-    val coverPicker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
+
+    val coverPicker = rememberLauncherForActivityResult(
+        ActivityResultContracts.PickVisualMedia(),
+    ) { uri ->
         if (uri != null) coverUri = uri
     }
 
@@ -601,12 +735,18 @@ fun EditProfileScreen(
             usernameError = uErr
             return
         }
+
         usernameError = null
         busy = true
         scope.launch {
             try {
-                val newAvatarUrl = avatarUri?.let { StorageRepo.uploadUri(context, it, "avatars") }
-                val newCoverUrl = coverUri?.let { StorageRepo.uploadUri(context, it, "covers") }
+                val newAvatarUrl = avatarUri?.let {
+                    StorageRepo.uploadUri(context, it, "avatars")
+                }
+                val newCoverUrl = coverUri?.let {
+                    StorageRepo.uploadUri(context, it, "covers")
+                }
+
                 val patch = buildJsonObject {
                     put("display_name", displayName.trim().ifBlank { cleanUser })
                     put("username", cleanUser)
@@ -614,11 +754,16 @@ fun EditProfileScreen(
                     if (newAvatarUrl != null) put("avatar_url", newAvatarUrl)
                     if (newCoverUrl != null) put("cover_url", newCoverUrl)
                 }
+
                 ProfileRepo.update(patch)
                 Toast.makeText(context, t("done"), Toast.LENGTH_SHORT).show()
                 onSaved()
             } catch (e: Throwable) {
-                Toast.makeText(context, describeError(e, t), Toast.LENGTH_SHORT).show()
+                Toast.makeText(
+                    context,
+                    describeError(e, t),
+                    Toast.LENGTH_SHORT,
+                ).show()
             } finally {
                 busy = false
             }
@@ -650,7 +795,11 @@ fun EditProfileScreen(
                         .clip(RoundedCornerShape(20.dp))
                         .background(AppColors.BrandWideBrush)
                         .clickable {
-                            coverPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+                            coverPicker.launch(
+                                PickVisualMediaRequest(
+                                    ActivityResultContracts.PickVisualMedia.ImageOnly,
+                                ),
+                            )
                         },
                     contentAlignment = Alignment.Center,
                 ) {
@@ -663,6 +812,7 @@ fun EditProfileScreen(
                             modifier = Modifier.fillMaxSize(),
                         )
                     }
+
                     Box(
                         modifier = Modifier
                             .clip(RoundedCornerShape(12.dp))
@@ -670,21 +820,36 @@ fun EditProfileScreen(
                             .padding(horizontal = 12.dp, vertical = 6.dp),
                     ) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
-                            Icon(AppIcons.CameraPlus, contentDescription = null, tint = Color.White, modifier = Modifier.size(16.dp))
+                            Icon(
+                                AppIcons.CameraPlus,
+                                contentDescription = null,
+                                tint = Color.White,
+                                modifier = Modifier.size(16.dp),
+                            )
                             Spacer(Modifier.width(6.dp))
-                            Text(tr("tapToChange"), color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                            Text(
+                                tr("tapToChange"),
+                                color = Color.White,
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.SemiBold,
+                            )
                         }
                     }
                 }
 
                 Spacer(Modifier.height(14.dp))
+
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Box(
                         modifier = Modifier
                             .size(72.dp)
                             .clip(CircleShape)
                             .clickable {
-                                avatarPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+                                avatarPicker.launch(
+                                    PickVisualMediaRequest(
+                                        ActivityResultContracts.PickVisualMedia.ImageOnly,
+                                    ),
+                                )
                             },
                         contentAlignment = Alignment.Center,
                     ) {
@@ -696,10 +861,16 @@ fun EditProfileScreen(
                                 modifier = Modifier.fillMaxSize(),
                             )
                         } else {
-                            AppAvatar(url = initialProfile.avatarUrl, name = displayName.ifBlank { username }, size = 72.dp)
+                            AppAvatar(
+                                url = initialProfile.avatarUrl,
+                                name = displayName.ifBlank { username },
+                                size = 72.dp,
+                            )
                         }
                     }
+
                     Spacer(Modifier.width(12.dp))
+
                     Text(
                         text = tr("tapToChange"),
                         fontSize = 13.sp,
@@ -708,22 +879,38 @@ fun EditProfileScreen(
                         modifier = Modifier
                             .minimumInteractiveComponentSize()
                             .clickable {
-                                avatarPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+                                avatarPicker.launch(
+                                    PickVisualMediaRequest(
+                                        ActivityResultContracts.PickVisualMedia.ImageOnly,
+                                    ),
+                                )
                             }
                             .padding(vertical = 8.dp),
                     )
                 }
 
                 Spacer(Modifier.height(18.dp))
-                AppTextField(value = displayName, onValueChange = { displayName = it }, label = tr("displayName"))
+
+                AppTextField(
+                    value = displayName,
+                    onValueChange = { displayName = it },
+                    label = tr("displayName"),
+                )
+
                 Spacer(Modifier.height(14.dp))
+
                 AppTextField(
                     value = username,
-                    onValueChange = { username = it; if (usernameError != null) usernameError = null },
+                    onValueChange = {
+                        username = it
+                        if (usernameError != null) usernameError = null
+                    },
                     label = tr("username"),
                     error = usernameError,
                 )
+
                 Spacer(Modifier.height(14.dp))
+
                 AppTextField(
                     value = bio,
                     onValueChange = { bio = it },
@@ -732,7 +919,9 @@ fun EditProfileScreen(
                     minLines = 3,
                     maxLines = 5,
                 )
+
                 Spacer(Modifier.height(22.dp))
+
                 PrimaryButton(
                     label = tr("saveChanges"),
                     loading = busy,
@@ -761,7 +950,11 @@ fun FollowListScreen(
         loading = true
         error = null
         try {
-            val ids = if (showFollowers) ProfileRepo.followerIds(userId) else ProfileRepo.followingIdsOf(userId)
+            val ids = if (showFollowers) {
+                ProfileRepo.followerIds(userId)
+            } else {
+                ProfileRepo.followingIdsOf(userId)
+            }
             val map = ProfileRepo.byIds(ids)
             profiles = ids.mapNotNull { map[it] }
         } catch (e: Throwable) {
@@ -774,8 +967,13 @@ fun FollowListScreen(
     LaunchedEffect(userId, showFollowers) { load() }
 
     AppBackdrop {
-        Column(modifier = Modifier.fillMaxSize().safeDrawingPadding()) {
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .safeDrawingPadding(),
+        ) {
             val pal = LocalFadfadaPalette.current
+
             AppScreenHeader(
                 title = tr(if (showFollowers) "followers" else "following"),
                 onBack = onBack,
@@ -783,8 +981,19 @@ fun FollowListScreen(
 
             when {
                 loading -> LoadingState(modifier = Modifier.weight(1f))
-                error != null -> ErrorStateView(error = error!!, onRetry = { scope.launch { load() } }, modifier = Modifier.weight(1f))
-                profiles.isEmpty() -> EmptyState(title = tr("empty"), icon = AppIcons.Profile, modifier = Modifier.weight(1f))
+
+                error != null -> ErrorStateView(
+                    error = error!!,
+                    onRetry = { scope.launch { load() } },
+                    modifier = Modifier.weight(1f),
+                )
+
+                profiles.isEmpty() -> EmptyState(
+                    title = tr("empty"),
+                    icon = AppIcons.Profile,
+                    modifier = Modifier.weight(1f),
+                )
+
                 else -> {
                     LazyColumn(
                         modifier = Modifier.weight(1f),
@@ -797,9 +1006,18 @@ fun FollowListScreen(
                                 padding = PaddingValues(12.dp),
                                 onClick = { onOpenProfile(u.id) },
                             ) {
-                                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
-                                    AppAvatar(url = u.avatarUrl, name = u.displayName.ifBlank { u.username }, size = 46.dp)
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    modifier = Modifier.fillMaxWidth(),
+                                ) {
+                                    AppAvatar(
+                                        url = u.avatarUrl,
+                                        name = u.displayName.ifBlank { u.username },
+                                        size = 46.dp,
+                                    )
+
                                     Spacer(Modifier.width(12.dp))
+
                                     Column(modifier = Modifier.weight(1f)) {
                                         Text(
                                             u.displayName.ifBlank { u.username },
@@ -807,9 +1025,19 @@ fun FollowListScreen(
                                             fontWeight = FontWeight.Bold,
                                             fontSize = 14.sp,
                                         )
-                                        Text("@${u.username}", fontSize = 11.5.sp, color = pal.textSecondary)
+                                        Text(
+                                            "@${u.username}",
+                                            fontSize = 11.5.sp,
+                                            color = pal.textSecondary,
+                                        )
                                     }
-                                    Icon(AppIcons.ChevronRight, contentDescription = null, tint = pal.textTertiary, modifier = Modifier.size(18.dp))
+
+                                    Icon(
+                                        AppIcons.ChevronRight,
+                                        contentDescription = null,
+                                        tint = pal.textTertiary,
+                                        modifier = Modifier.size(18.dp),
+                                    )
                                 }
                             }
                         }
