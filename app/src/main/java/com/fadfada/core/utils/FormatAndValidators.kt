@@ -1,3 +1,4 @@
+
 package com.fadfada.core.utils
 
 import java.time.Instant
@@ -42,6 +43,21 @@ object AppValidators {
         val v = value.trim()
         if (v.isEmpty()) return tr("required")
         return if (emailRegex.matches(v)) null else tr("invalidEmail")
+    }
+
+    // التحقق من Gmail مخصص لإنشاء الحسابات الجديدة فقط.
+    fun gmailEmail(value: String, tr: (String) -> String): String? {
+        val v = value.trim()
+
+        if (v.isEmpty()) return tr("required")
+        if (!emailRegex.matches(v)) return tr("invalidEmail")
+
+        val domain = v.substringAfterLast('@')
+        return if (domain.equals("gmail.com", ignoreCase = true)) {
+            null
+        } else {
+            tr("gmailOnly")
+        }
     }
 
     fun password(value: String, tr: (String) -> String): String? {
