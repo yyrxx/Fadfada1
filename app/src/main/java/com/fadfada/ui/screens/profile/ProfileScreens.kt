@@ -288,7 +288,10 @@ fun ProfileScreen(
                                             .padding(horizontal = 10.dp, vertical = 10.dp),
                                         verticalAlignment = Alignment.CenterVertically,
                                     ) {
-                                        if (!isMe && onBack != null) {
+                                    
+if (onBack != null) {
+    BackHandler(onBack = onBack)
+}
                                             CircleGlassButton(
                                                 icon = AppIcons.Back,
                                                 contentDescription = tr("back"),
