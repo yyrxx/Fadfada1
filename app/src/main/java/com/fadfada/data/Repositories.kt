@@ -521,11 +521,9 @@ object PostRepo {
         return row?.str("id") ?: ""
     }
 
-    suspend fun delete(postId: String) =
-        SupabaseClient.delete(
-            table = "posts",
-            filters = listOf("id" to "eq.$postId"),
-        )
+    suspend fun delete(postId: String) {
+        SupabaseClient.deletePost(postId)
+    }
 }
 
 // ---------------------------------------------------------------------------
@@ -1340,4 +1338,3 @@ object MessagesRepo {
         )
     }
 }
-
