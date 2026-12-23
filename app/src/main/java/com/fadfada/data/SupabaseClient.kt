@@ -602,6 +602,68 @@ object SupabaseClient {
         executeRaw(req, "postgrest")
     }
 
+    /**
+     * Deletes a post through the secure Supabase Edge Function.
+     *
+     * The Edge Function validates the current user's access token,
+     * checks post ownership/permissions, removes its media from Storage,
+     * then deletes the post record.
+     *
+     * Never place the service-role key inside the Android application.
+     */
+    suspend fun deletePost(postId: String) {
+        requireConfig()
+
+        val currentSession = session
+            ?: throw SupabaseException("auth", message = "You must be signed in")
+
+        val cleanPostId = postId.trim()
+        if (cleanPostId.isBlank()) {
+            throw SupabaseException("post_deletion", message = "Post ID is required")
+        }
+
+        val payload = buildJsonObject {
+            put("post_id", cleanPostId)
+        }
+
+        val req = Request.Builder()
+            .url("$url/functions/v1/delete-post")
+            .apply {
+                authHeaders(true).forEach { (k, v) -> header(k, v) }
+                header("Content-Type", "application/json")
+            }
+            .post(payload.toString().toRequestBody(jsonMediaType))
+            .build()
+
+        val (_, body) = executeRaw(
+            request = req,
+            kind = "post_deletion",
+            allowRefresh = true,
+        )
+
+        val response = try {
+            json.parseToJsonElement(body).asObjectOrNull()
+        } catch (_: Throwable) {
+            null
+        }
+
+        if (response?.get("success")?.toString() != "true") {
+            val message = response?.strOrNull("message")
+                ?: "The server did not confirm post deletion"
+
+            throw SupabaseException(
+                kind = "post_deletion",
+                message = message,
+            )
+        }
+    }
+
+    /**
+     * Generic PostgREST delete.
+     *
+     * Keep this for other tables. For posts, call deletePost()
+     * so the associated media is also removed from Storage.
+     */
     suspend fun delete(
         table: String,
         filters: List<Pair<String, String>>,
